@@ -98,7 +98,7 @@ export function createGeometryEngine(M, assets, fontBuffer) {
     const centered=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-bounds.min[1]]));
     // Lift wide or offset words along the bottom arc to keep every stroke
     // inside the existing outer silhouette. The back stays clear for the photo.
-    let baseline=-45+y;
+    let baseline=-43+y;
     for(const ring of centered.toPolygons())for(const [px,py] of ring){
       baseline=Math.max(baseline,-8.75-Math.sqrt(40**2-px**2)-py);
     }
