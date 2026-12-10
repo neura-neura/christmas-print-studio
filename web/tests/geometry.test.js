@@ -56,3 +56,18 @@ test('compact eyelets attach to the local stroke rather than the highest remote 
   [cut,letters,strip,local,solid].forEach(s=>s.delete());
  }
 });
+
+test('photo with name keeps the original backing and joins editable lettering below the photo seat',()=>{
+ for(const [name,nameAdjust] of [['Sofía',{}],['Bruno',{scale:150,x:12,y:3}],['María José',{scale:75,x:-12,y:-6}],['I',{scale:25}]]){
+  const [front,back]=engine.generate({model:'photoName',name,nameAdjust});
+  assert.equal(front.parts.length,2);
+  assert.deepEqual(back.parts,engine.generate({model:'photo'})[1].parts);
+  const [frame,text]=front.parts.map(manifold),joined=M.Manifold.union([frame,text]),pieces=joined.decompose();
+  assert.equal(pieces.length,1);
+  const [x,y]=front.photoCenter;
+  const recess=M.Manifold.cylinder(4,38.4,38.4,128).translate([x,y,1.3]);
+  const intersection=text.intersect(recess);
+  assert.ok(intersection.volume()<.0001,'the name must leave room to insert the photo and backing');
+  [intersection,recess,frame,text,joined,...pieces].forEach(s=>s.delete());
+ }
+});

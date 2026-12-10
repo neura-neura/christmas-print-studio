@@ -24,7 +24,8 @@ const icons={
  tree:'<path d="M12 2L6 9h3l-5 7h6v5h4v-5h6l-5-7h3z"/>',
 };
 const icon=(key,extra='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${icons[key]||icons.sphere}</svg>`;
-const labels={sphere:'Esfera con nombre',photo:'Esfera con foto',name:'Nombre solo',paw:'Patita de perro',mouse:'Ratoncita con moño',mouseBoy:'Ratoncito',cat:'Patita de gato'};
+icons.photoName=icons.photo;
+const labels={sphere:'Esfera con nombre',photo:'Esfera con foto',photoName:'Esfera con foto y nombre',name:'Nombre solo',paw:'Patita de perro',mouse:'Ratoncita con moño',mouseBoy:'Ratoncito',cat:'Patita de gato'};
 const framed=()=>mode!=='photo'&&mode!=='name';
 const hasBow=()=>mode==='sphere'||mode==='mouse';
 const colors=['#b75b4c','#729573','#c49a50','#6b899e','#a78498','#7f947d'];
@@ -54,12 +55,52 @@ $('#app').innerHTML=`
 <dialog id="credits-dialog" class="modal"><h2>Hecho con cuidado</h2><p>Esfera con nombre: AVLR 3D STUDIO. Esfera con foto: Craftastic. Fuente Cream Cake Bold: Ef Studio. Los archivos se incluyen como recursos de este taller; sus licencias no se transfieren al código.</p><p>La fuente suministrada indica uso personal y requiere licencia para vender productos. Antes de publicar los recursos en un repositorio público, confirma los permisos de redistribución de los modelos y la fuente. Consulta los avisos incluidos en <code>public/models</code>.</p><p>El aro interior de la esfera con nombre mide 70 mm. Los nombres solos conservan sus proporciones y buscan un volumen geométrico similar, con máximos de 200 × 100 mm. Los gramos y tiempos reales se consultan tras laminar.</p><div class="modal-actions"><button class="primary" data-close>Cerrar</button></div></dialog>
 <dialog id="remove-dialog" class="modal" aria-labelledby="remove-title"><h2 id="remove-title">¿Eliminar este diseño?</h2><p id="remove-message"></p><div class="modal-actions"><button id="remove-no" type="button" autofocus>No, conservar</button><button id="remove-yes" type="button" class="primary">Sí, eliminar</button></div></dialog><dialog id="bulk-dialog" class="modal"><h2>Un nombre por línea</h2><p>Añadiremos la cantidad elegida para cada nombre, con los ajustes actuales.</p><textarea id="bulk-names" placeholder="Mía\nLupita\nGuadalupe" aria-label="Lista de nombres"></textarea><div class="modal-actions"><button data-close>Cancelar</button><button id="bulk-add" class="primary">Añadir nombres</button></div></dialog><input id="order-file" type="file" accept="application/json,.json" hidden><div id="toast" class="toast no-show" role="status"></div>`;
 
+let portraitChoice='', localPortrait='';
+const samplePortrait=new URL('models/fotos-ejemplo.jpg',document.baseURI).href;
+
+function photoPreviewFields(){
+ return `<div class="photo-preview-fields">
+   <label for="portrait-choice">Foto de vista previa</label>
+   <select id="portrait-choice">
+     <option value="">Sin foto</option><option value="girl">Ejemplo · Sofía</option>
+     <option value="dog">Ejemplo · Bruno</option><option value="local">Mi foto</option>
+   </select>
+   <input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="Elegir una foto de tu dispositivo">
+   <p class="fine">La imagen se usa en la vista previa. El 3MF incluye el marco y la tapa para colocar la foto física.</p>
+ </div>`;
+}
+
+function bindPhotoPreview(){
+ const choice=$('#portrait-choice');
+ choice.value=portraitChoice;
+ choice.onchange=()=>{portraitChoice=choice.value;schedulePreview();};
+ $('#portrait-file').onchange=event=>{
+  const file=event.target.files[0];if(!file)return;
+  if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))return toast('Elige una foto JPEG, PNG, WebP o AVIF.');
+  const url=URL.createObjectURL(file), probe=new Image();
+  probe.onload=()=>{
+   if(localPortrait)URL.revokeObjectURL(localPortrait);
+   localPortrait=url;portraitChoice='local';
+   if($('#portrait-choice'))$('#portrait-choice').value='local';
+   schedulePreview();
+  };
+  probe.onerror=()=>{URL.revokeObjectURL(url);toast('No se pudo abrir esta foto.');};
+  probe.src=url;
+ };
+}
+
 function renderFields(design=defaultDesign(mode)){
  composerDesign=structuredClone(design);
  $('#model-fields').innerHTML=mode==='photo'?`<div class="photo-note">${icon('photo')}<p><b>Un recuerdo, dos piezas.</b><br>Incluye el frente con argolla y la tapa trasera. Se acomodan juntos en la misma placa.</p></div>`:`<label class="field-label" for="name">${mode==='name'?'El nombre protagonista':(mode==='paw'||mode==='cat')?'Nombre de la patita':mode==='mouse'?'Nombre de la ratoncita':mode==='mouseBoy'?'Nombre del ratoncito':'Nombre de la esfera'}<button class="text-button" id="bulk-open" type="button" style="font-size:10px;min-height:25px;padding:0">Añadir lista</button></label><input id="name" type="text" maxlength="40" placeholder="Por ejemplo, Lupita" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(design.name||'')}">${framed()?`${hasBow()?`<div class="check-row"><label><input id="bow" type="checkbox" ${design.bow!==false?'checked':''}>Moño</label>${mode==='sphere'?`<label><input id="left" type="checkbox" ${design.left?'checked':''}>Copo izq.</label><label><input id="right" type="checkbox" ${design.right?'checked':''}>Copo der.</label>`:''}</div>`:''}<details class="advanced"><summary>Ajuste fino de las piezas</summary><label class="field-label" for="adjust-part">Pieza</label><select id="adjust-part"><option value="nameAdjust">Nombre</option>${hasBow()?'<option value="bowAdjust">Moño</option>':''}${mode==='sphere'?'<option value="leftAdjust">Copo izquierdo</option><option value="rightAdjust">Copo derecho</option>':''}</select><div class="advanced-grid"><label for="name-x">Horizontal (mm)</label><div class="fine-stepper"><button type="button" data-fine="name-x" data-delta="-0.1" aria-label="Mover a la izquierda 0.1 milímetros">−</button><input id="name-x" type="number" min="-20" max="20" step="0.1" inputmode="decimal" value="${design.nameAdjust?.x||0}"><button type="button" data-fine="name-x" data-delta="0.1" aria-label="Mover a la derecha 0.1 milímetros">+</button></div><label for="name-y">Vertical (mm)</label><div class="fine-stepper"><button type="button" data-fine="name-y" data-delta="-0.1" aria-label="Mover hacia abajo 0.1 milímetros">−</button><input id="name-y" type="number" min="-20" max="20" step="0.1" inputmode="decimal" value="${design.nameAdjust?.y||0}"><button type="button" data-fine="name-y" data-delta="0.1" aria-label="Mover hacia arriba 0.1 milímetros">+</button></div></div></details>`:`<p class="helper">Argolla centrada para colgar.<br>Tamaño proporcional y consumo equilibrado.<br>Máximo 20 cm de ancho y 10 cm de alto, sin estirar las letras.</p>`}`;
- const scale=mode==='name'?design.nameOnlyAdjust?.scale:design.nameAdjust?.scale;$('#scale').value=scale||100;$('#scale').max=mode==='name'?100:150;$('#scale').closest('.input-pair').style.gridTemplateColumns=mode==='photo'?'1fr':'minmax(0,1fr) 148px';$('#scale').closest('.input-pair').firstElementChild.classList.toggle('no-show',mode==='photo');$('#scale-title').textContent=framed()?'Tamaño · Nombre':'Tamaño';$('#scale-note').textContent=(mode==='paw'||mode==='cat')?'Nombre unido a los bordes de la patita. Zona de nombre de 7 cm.':(mode==='mouse'||mode==='mouseBoy')?'Nombre centrado y unido al aro de 7 cm de diámetro interior.':mode==='sphere'?'Aro interior fijo de 70 mm. El nombre se une automáticamente.':mode==='photo'?'Se conserva el tamaño original de la esfera con foto.':'100 % = tamaño equilibrado de este nombre. Puedes reducirlo.';updateScaleLabel();
+ if(mode==='photoName'){
+  $('#model-fields').insertAdjacentHTML('afterbegin',photoPreviewFields());
+  bindPhotoPreview();
+  $('#name-x').min=-12;$('#name-x').max=12;$('#name-y').min=-6;$('#name-y').max=3;
+  $('#name-x').required=true;$('#name-y').required=true;
+ }
+ const scale=mode==='name'?design.nameOnlyAdjust?.scale:design.nameAdjust?.scale;$('#scale').value=scale||100;$('#scale').max=mode==='name'?100:150;$('#scale').closest('.input-pair').style.gridTemplateColumns=mode==='photo'?'1fr':'minmax(0,1fr) 148px';$('#scale').closest('.input-pair').firstElementChild.classList.toggle('no-show',mode==='photo');$('#scale-title').textContent=framed()?'Tamaño · Nombre':'Tamaño';$('#scale-note').textContent=mode==='photoName'?'Nombre en el borde inferior · abertura de 7 cm para la foto.':(mode==='paw'||mode==='cat')?'Nombre unido a los bordes de la patita. Zona de nombre de 7 cm.':(mode==='mouse'||mode==='mouseBoy')?'Nombre centrado y unido al aro de 7 cm de diámetro interior.':mode==='sphere'?'Aro interior fijo de 70 mm. El nombre se une automáticamente.':mode==='photo'?'Se conserva el tamaño original de la esfera con foto.':'100 % = tamaño equilibrado de este nombre. Puedes reducirlo.';updateScaleLabel();
  $('#adjust-part')?.addEventListener('change',()=>{const a=composerDesign[$('#adjust-part').value]||{};$('#scale').value=a.scale??100;$('#name-x').value=a.x??0;$('#name-y').value=a.y??0;persistDraft();$('#scale-title').textContent='Tamaño · '+$('#adjust-part').selectedOptions[0].textContent;updateScaleLabel();});
- document.querySelectorAll('[data-fine]').forEach(button=>button.onclick=()=>{const field=$('#'+button.dataset.fine);field.value=(Math.max(-20,Math.min(20,Number(field.value)+Number(button.dataset.delta)))).toFixed(1);field.dispatchEvent(new Event('input',{bubbles:true}));});
+ document.querySelectorAll('[data-fine]').forEach(button=>button.onclick=()=>{const field=$('#'+button.dataset.fine);field.value=(Math.max(Number(field.min),Math.min(Number(field.max),Number(field.value)+Number(button.dataset.delta)))).toFixed(1);field.dispatchEvent(new Event('input',{bubbles:true}));});
  $('.advanced')?.addEventListener('toggle',persistDraft);
  $('#bulk-open')?.addEventListener('click',()=>$('#bulk-dialog').showModal());
  $('#name')?.addEventListener('input',()=>{if(editingId)liveEdit();schedulePreview();});for(const id of ['bow','left','right','name-x','name-y'])$('#'+id)?.addEventListener('input',()=>{captureAdjust();if(editingId)liveEdit();schedulePreview();});
@@ -110,7 +151,24 @@ function persistDraft(design=designFromForm()){
  if(!saved&&!storageWarningShown){storageWarningShown=true;toast('No se pudo guardar automáticamente en este navegador. Usa Guardar para descargar una copia del pedido.');}
 }
 function schedulePreview(){const design=designFromForm();persistDraft(design);if(!previewReady)return;if(mode!=='photo'&&!design.name){livePreview.schedule(null);$('#design-preview').innerHTML='<span>La vista previa aparecerá al escribir.</span>';if($('#design-dialog').open)populateExpandedPreview();return;}livePreview.schedule(design);}
-function showDesignPreview(units){const host=$('#design-preview');host.classList.remove('updating');const width=units.reduce((n,u)=>n+u.width+6,0)-6,height=Math.max(...units.map(u=>u.height));let x=-width/2;const paths=units.map(u=>{const result=`<g transform="translate(${x+u.width/2} 0)">${(u.previewParts||[u.footprint]).map(ps=>`<path d="${polygonPath(ps)}" fill="#8a9e7c" fill-rule="evenodd"/>`).join('')}</g>`;x+=u.width+6;return result;}).join('');host.innerHTML=`<svg viewBox="${-width/2-5} ${-height/2-5} ${width+10} ${height+10}" role="img" aria-label="Vista previa del diseño"><g transform="scale(1 -1)">${paths}</g></svg><span>${units.length>1?units.length+' piezas · ':''}${(width/10).toFixed(2)} × ${(height/10).toFixed(2)} cm${mode==='photo'?' · juego completo':''}</span>`;if($('#design-dialog').open)populateExpandedPreview();}
+function showPhotoNamePreview(front){
+ const [cx,cy]=front.photoCenter, radius=35;
+ const image=portraitChoice==='local' ? localPortrait : portraitChoice ? samplePortrait : '';
+ const sample=image===samplePortrait;
+ const imageX=cx-radius-(sample&&portraitChoice==='dog'?70:0);
+ const picture=image?`<svg x="${cx-radius}" y="${-cy-radius}" width="70" height="70" viewBox="0 0 70 70" style="overflow:hidden;clip-path:circle(50%)"><image href="${esc(image)}" x="${imageX-(cx-radius)}" width="${sample?140:70}" height="70" preserveAspectRatio="xMidYMid slice"/></svg>`:'';
+ return `<svg viewBox="${-front.width/2-6} ${-front.height/2-6} ${front.width+12} ${front.height+12}" role="img" aria-label="Vista previa de la esfera con foto y nombre">
+  <path transform="scale(1 -1)" d="${polygonPath(front.footprint)}" fill="${image?'#efeadc':'#8a9e7c'}" stroke="${image?'#aaa38c':'none'}" stroke-width=".25" fill-rule="evenodd"/>${picture}
+ </svg><span>${(front.width/10).toFixed(2)} × ${(front.height/10).toFixed(2)} cm · Frente + tapa</span>`;
+}
+
+function showDesignPreview(units){
+ if(mode==='photoName'){
+  $('#design-preview').innerHTML=showPhotoNamePreview(units[0]);
+  if($('#design-dialog').open)populateExpandedPreview();
+  return;
+ }
+ const host=$('#design-preview');host.classList.remove('updating');const width=units.reduce((n,u)=>n+u.width+6,0)-6,height=Math.max(...units.map(u=>u.height));let x=-width/2;const paths=units.map(u=>{const result=`<g transform="translate(${x+u.width/2} 0)">${(u.previewParts||[u.footprint]).map(ps=>`<path d="${polygonPath(ps)}" fill="#8a9e7c" fill-rule="evenodd"/>`).join('')}</g>`;x+=u.width+6;return result;}).join('');host.innerHTML=`<svg viewBox="${-width/2-5} ${-height/2-5} ${width+10} ${height+10}" role="img" aria-label="Vista previa del diseño"><g transform="scale(1 -1)">${paths}</g></svg><span>${units.length>1?units.length+' piezas · ':''}${(width/10).toFixed(2)} × ${(height/10).toFixed(2)} cm${mode==='photo'?' · juego completo':''}</span>`;if($('#design-dialog').open)populateExpandedPreview();}
 let previewZoom=1,previewPan={x:0,y:0},previewGesture=null;const previewPointers=new Map();
 function populateExpandedPreview(){const source=$('#design-preview');$('#design-expanded').innerHTML='<div class="preview-zoom-art">'+source.innerHTML+'</div>';applyPreviewZoom();}
 function applyPreviewZoom(){const art=$('#design-expanded .preview-zoom-art');if(art)art.style.transform=`translate(${previewPan.x}px,${previewPan.y}px) scale(${previewZoom})`;$('#preview-zoom-reset').textContent=Math.round(previewZoom*100)+' %';$('#preview-zoom-out').disabled=previewZoom<=1;$('#preview-zoom-in').disabled=previewZoom>=5;}

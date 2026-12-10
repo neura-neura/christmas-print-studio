@@ -83,9 +83,38 @@ export function createGeometryEngine(M, assets, fontBuffer) {
     if(![amount,x,y].every(Number.isFinite)||amount<.25||amount>1.5||Math.abs(x)>20||Math.abs(y)>20)throw new Error('Ajustes fuera de rango.');
     return own(own(own(shape.translate([-cx,-cy])).scale(amount)).translate([cx+x,cy+y]));
   }
+  // The original front is laid face down. Rotate it in XY so the hanging
+  // loop is above the picture in the editor, with its rear recess untouched.
+  function namedPhotoFront(design,front){
+    const adjustment=design.nameAdjust ?? {};
+    const amount=Number(adjustment.scale ?? 100)/100;
+    const x=Number(adjustment.x ?? 0), y=Number(adjustment.y ?? 0);
+    if(![amount,x,y].every(Number.isFinite)||amount<.25||amount>1.5||Math.abs(x)>12||y< -6||y>3){
+      throw new Error('Ajusta el nombre dentro de los límites del marco.');
+    }
+    const letters=outline(design.name), original=letters.bounds();
+    const fit=Math.min(45/(original.max[0]-original.min[0]),11/(original.max[1]-original.min[1]))*amount;
+    const scaled=own(letters.scale(fit)), bounds=scaled.bounds();
+    // At the highest setting, the letters remain below the rear photo recess.
+    const shape=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-51+y-bounds.max[1]]));
+    let underside=connectedShape(shape,.75);
+    const rim=own(front.slice(.65));
+    const lowerBand=own(own(M.CrossSection.square([54,28],true)).translate([0,-56]));
+    const attachment=own(rim.intersect(lowerBand));
+    const {a,b}=nearest(underside,attachment);
+    underside=add(underside,capsule(a,b,1.1));
+    return solidUnion([extrude(shape,2.4),extrude(underside,.9)]);
+  }
+
   function generate(design){owned=[];try{
     const mode=design.model||'sphere';let parts=[],labels=[];
-    if(mode==='photo'){
+    if(mode==='photoName'){
+      const front=own(importMesh(assets.photo[0]).rotate([0,0,180]));
+      const name=namedPhotoFront(design,front), back=importMesh(assets.photo[1]);
+      assertSolid(solidUnion([front,name]),'El frente con nombre');
+      assertSolid(back,'La tapa trasera');
+      parts=[front,name,back];labels=['Frente y argolla',`Nombre — ${design.name}`,'Tapa trasera'];
+    }else if(mode==='photo'){
       parts=assets.photo.map(importMesh);labels=['Frente y argolla','Tapa trasera'];parts.forEach((s,i)=>assertSolid(s,labels[i]));
     }else if(Object.hasOwn(assets.custom ?? {},mode)){
       const {spec,frame,shape,under}=customShapes(design);
@@ -127,12 +156,12 @@ export function createGeometryEngine(M, assets, fontBuffer) {
     }
     // Each physical photo piece is a separate nesting unit; sphere parts stay
     // together in one assembly. Geometry dimensions are never changed by packing.
-    const groups=mode==='photo'?parts.map((p,i)=>({solids:[p],labels:[labels[i]]})):[{solids:parts,labels}];
+    const groups=mode==='photoName'?[{solids:parts.slice(0,2),labels:labels.slice(0,2)},{solids:[parts[2]],labels:[labels[2]]}]:mode==='photo'?parts.map((p,i)=>({solids:[p],labels:[labels[i]]})):[{solids:parts,labels}];
     return groups.map((group,index)=>{
       const bounds=group.solids.map(s=>s.boundingBox());const min=[0,1,2].map(i=>Math.min(...bounds.map(b=>b.min[i])));const max=[0,1,2].map(i=>Math.max(...bounds.map(b=>b.max[i])));const center=[(min[0]+max[0])/2,(min[1]+max[1])/2,min[2]];
       const result=group.solids.map((solid,i)=>({name:group.labels[i],...meshData(own(solid.translate(center.map(x=>-x))))}));
       const footprint=own(own(M.CrossSection.union(group.solids.map(s=>own(s.project())))).translate([-center[0],-center[1]])).toPolygons();
-      return {piece:index,parts:result,footprint,width:max[0]-min[0],height:max[1]-min[1],depth:max[2]-min[2],volume:group.solids.reduce((v,s)=>v+s.volume(),0),label:mode==='photo'?labels[index]:`${mode==='name'?'Nombre':assets.custom?.[mode]?.label||'Esfera'} · ${design.name}`};
+      return {piece:index,parts:result,footprint,...(mode==='photoName'&&index===0?{photoCenter:[-center[0],-8.75-center[1]]}:{}),width:max[0]-min[0],height:max[1]-min[1],depth:max[2]-min[2],volume:group.solids.reduce((v,s)=>v+s.volume(),0),label:mode==='photoName'?(index===0?`Frente con nombre · ${design.name}`:'Tapa trasera'):mode==='photo'?labels[index]:`${mode==='name'?'Nombre':assets.custom?.[mode]?.label||'Esfera'} · ${design.name}`};
     });
   }finally{cleanup();}}
   // Preview keeps the exact text/connection outlines but never rebuilds or
