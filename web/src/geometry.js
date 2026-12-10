@@ -93,10 +93,11 @@ export function createGeometryEngine(M, assets, fontBuffer) {
       throw new Error('Ajusta el nombre dentro de los límites del marco.');
     }
     const letters=outline(design.name), original=letters.bounds();
-    const fit=Math.min(45/(original.max[0]-original.min[0]),11/(original.max[1]-original.min[1]))*amount;
+    const fit=Math.min(45/(original.max[0]-original.min[0]),14/(original.max[1]-original.min[1]))*amount;
     const scaled=own(letters.scale(fit)), bounds=scaled.bounds();
     // At the highest setting, the letters remain below the rear photo recess.
-    const shape=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-51+y-bounds.max[1]]));
+    const positioned=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-51+y-bounds.max[1]]));
+    const shape=own(positioned.mirror([1,0]));
     let underside=connectedShape(shape,.75);
     const rim=own(front.slice(.65));
     const lowerBand=own(own(M.CrossSection.square([54,28],true)).translate([0,-56]));

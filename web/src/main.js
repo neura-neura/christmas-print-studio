@@ -66,7 +66,7 @@ function photoPreviewFields(){
      <option value="dog">Ejemplo · Bruno</option><option value="local">Mi foto</option>
    </select>
    <input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="Elegir una foto de tu dispositivo">
-   <p class="fine">La imagen se usa en la vista previa. El 3MF incluye el marco y la tapa para colocar la foto física.</p>
+   <p class="fine">La imagen se usa en la vista previa. El 3MF incluye el marco y la tapa para colocar la foto física. El frente se imprime boca abajo.</p>
  </div>`;
 }
 
@@ -152,13 +152,14 @@ function persistDraft(design=designFromForm()){
 }
 function schedulePreview(){const design=designFromForm();persistDraft(design);if(!previewReady)return;if(mode!=='photo'&&!design.name){livePreview.schedule(null);$('#design-preview').innerHTML='<span>La vista previa aparecerá al escribir.</span>';if($('#design-dialog').open)populateExpandedPreview();return;}livePreview.schedule(design);}
 function showPhotoNamePreview(front){
- const [cx,cy]=front.photoCenter, radius=35;
+ const [bedX,cy]=front.photoCenter, cx=-bedX, radius=35;
  const image=portraitChoice==='local' ? localPortrait : portraitChoice ? samplePortrait : '';
  const sample=image===samplePortrait;
  const imageX=cx-radius-(sample&&portraitChoice==='dog'?70:0);
- const picture=image?`<svg x="${cx-radius}" y="${-cy-radius}" width="70" height="70" viewBox="0 0 70 70" style="overflow:hidden;clip-path:circle(50%)"><image href="${esc(image)}" x="${imageX-(cx-radius)}" width="${sample?140:70}" height="70" preserveAspectRatio="xMidYMid slice"/></svg>`:'';
+ const picture=image?`<defs><clipPath id="portrait-window"><circle cx="${cx}" cy="${-cy}" r="${radius}"/></clipPath></defs>
+  <image href="${esc(image)}" x="${imageX}" y="${-cy-radius}" width="${sample?140:70}" height="70" preserveAspectRatio="xMidYMid slice" clip-path="url(#portrait-window)"/>`:'';
  return `<svg viewBox="${-front.width/2-6} ${-front.height/2-6} ${front.width+12} ${front.height+12}" role="img" aria-label="Vista previa de la esfera con foto y nombre">
-  <path transform="scale(1 -1)" d="${polygonPath(front.footprint)}" fill="${image?'#efeadc':'#8a9e7c'}" stroke="${image?'#aaa38c':'none'}" stroke-width=".25" fill-rule="evenodd"/>${picture}
+  <path transform="scale(1 -1)" d="${polygonPath(front.footprint.map(ring=>ring.map(([x,y])=>[-x,y])))}" fill="${image?'#efeadc':'#8a9e7c'}" stroke="${image?'#aaa38c':'none'}" stroke-width=".25" fill-rule="evenodd"/>${picture}
  </svg><span>${(front.width/10).toFixed(2)} × ${(front.height/10).toFixed(2)} cm · Frente + tapa</span>`;
 }
 
@@ -170,7 +171,7 @@ function showDesignPreview(units){
  }
  const host=$('#design-preview');host.classList.remove('updating');const width=units.reduce((n,u)=>n+u.width+6,0)-6,height=Math.max(...units.map(u=>u.height));let x=-width/2;const paths=units.map(u=>{const result=`<g transform="translate(${x+u.width/2} 0)">${(u.previewParts||[u.footprint]).map(ps=>`<path d="${polygonPath(ps)}" fill="#8a9e7c" fill-rule="evenodd"/>`).join('')}</g>`;x+=u.width+6;return result;}).join('');host.innerHTML=`<svg viewBox="${-width/2-5} ${-height/2-5} ${width+10} ${height+10}" role="img" aria-label="Vista previa del diseño"><g transform="scale(1 -1)">${paths}</g></svg><span>${units.length>1?units.length+' piezas · ':''}${(width/10).toFixed(2)} × ${(height/10).toFixed(2)} cm${mode==='photo'?' · juego completo':''}</span>`;if($('#design-dialog').open)populateExpandedPreview();}
 let previewZoom=1,previewPan={x:0,y:0},previewGesture=null;const previewPointers=new Map();
-function populateExpandedPreview(){const source=$('#design-preview');$('#design-expanded').innerHTML='<div class="preview-zoom-art">'+source.innerHTML+'</div>';applyPreviewZoom();}
+function populateExpandedPreview(){const source=$('#design-preview');$('#design-expanded').innerHTML='<div class="preview-zoom-art">'+source.innerHTML.replaceAll('portrait-window','portrait-window-expanded')+'</div>';applyPreviewZoom();}
 function applyPreviewZoom(){const art=$('#design-expanded .preview-zoom-art');if(art)art.style.transform=`translate(${previewPan.x}px,${previewPan.y}px) scale(${previewZoom})`;$('#preview-zoom-reset').textContent=Math.round(previewZoom*100)+' %';$('#preview-zoom-out').disabled=previewZoom<=1;$('#preview-zoom-in').disabled=previewZoom>=5;}
 function setPreviewZoom(value){previewZoom=Math.min(5,Math.max(1,value));if(previewZoom===1)previewPan={x:0,y:0};applyPreviewZoom();}
 function resetPreviewZoom(){previewZoom=1;previewPan={x:0,y:0};previewPointers.clear();previewGesture=null;applyPreviewZoom();}
