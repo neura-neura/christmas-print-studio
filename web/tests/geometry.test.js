@@ -57,17 +57,21 @@ test('compact eyelets attach to the local stroke rather than the highest remote 
  }
 });
 
-test('photo with name keeps the original backing and joins editable lettering below the photo seat',()=>{
+test('photo with name integrates editable lettering inside the original outline and clears the photo seat',()=>{
  for(const [name,nameAdjust] of [['Sofía',{}],['Bruno',{scale:150,x:12,y:3}],['María José',{scale:75,x:-12,y:-6}],['I',{scale:25}]]){
   const [front,back]=engine.generate({model:'photoName',name,nameAdjust});
   assert.equal(front.parts.length,2);
+  assert.ok(Math.abs(front.width-84)<.001&&Math.abs(front.height-101.5)<.001);
   assert.deepEqual(back.parts,engine.generate({model:'photo'})[1].parts);
   const [frame,text]=front.parts.map(manifold),joined=M.Manifold.union([frame,text]),pieces=joined.decompose();
   assert.equal(pieces.length,1);
   const [x,y]=front.photoCenter;
-  const recess=M.Manifold.cylinder(4,38.4,38.4,128).translate([x,y,1.3]);
+  const recess=M.Manifold.cylinder(4,38.4,38.4,128).translate([x,y,.9]);
   const intersection=text.intersect(recess);
   assert.ok(intersection.volume()<.0001,'the name must leave room to insert the photo and backing');
-  [intersection,recess,frame,text,joined,...pieces].forEach(s=>s.delete());
+  const wordFace=text.project(), opening=M.CrossSection.circle(35,128).translate([x,y]);
+  const overlap=wordFace.intersect(opening);
+  assert.ok(overlap.area()/opening.area()<.12,'lettering must leave most of the photograph visible');
+  [overlap,opening,wordFace,intersection,recess,frame,text,joined,...pieces].forEach(s=>s.delete());
  }
 });

@@ -55,33 +55,35 @@ $('#app').innerHTML=`
 <dialog id="credits-dialog" class="modal"><h2>Hecho con cuidado</h2><p>Esfera con nombre: AVLR 3D STUDIO. Esfera con foto: Craftastic. Fuente Cream Cake Bold: Ef Studio. Los archivos se incluyen como recursos de este taller; sus licencias no se transfieren al código.</p><p>La fuente suministrada indica uso personal y requiere licencia para vender productos. Antes de publicar los recursos en un repositorio público, confirma los permisos de redistribución de los modelos y la fuente. Consulta los avisos incluidos en <code>public/models</code>.</p><p>El aro interior de la esfera con nombre mide 70 mm. Los nombres solos conservan sus proporciones y buscan un volumen geométrico similar, con máximos de 200 × 100 mm. Los gramos y tiempos reales se consultan tras laminar.</p><div class="modal-actions"><button class="primary" data-close>Cerrar</button></div></dialog>
 <dialog id="remove-dialog" class="modal" aria-labelledby="remove-title"><h2 id="remove-title">¿Eliminar este diseño?</h2><p id="remove-message"></p><div class="modal-actions"><button id="remove-no" type="button" autofocus>No, conservar</button><button id="remove-yes" type="button" class="primary">Sí, eliminar</button></div></dialog><dialog id="bulk-dialog" class="modal"><h2>Un nombre por línea</h2><p>Añadiremos la cantidad elegida para cada nombre, con los ajustes actuales.</p><textarea id="bulk-names" placeholder="Mía\nLupita\nGuadalupe" aria-label="Lista de nombres"></textarea><div class="modal-actions"><button data-close>Cancelar</button><button id="bulk-add" class="primary">Añadir nombres</button></div></dialog><input id="order-file" type="file" accept="application/json,.json" hidden><div id="toast" class="toast no-show" role="status"></div>`;
 
-let portraitChoice='', localPortrait='';
-const samplePortrait=new URL('models/fotos-ejemplo.jpg',document.baseURI).href;
+let localPortrait='';
 
 function photoPreviewFields(){
  return `<div class="photo-preview-fields">
-   <label for="portrait-choice">Foto de vista previa</label>
-   <select id="portrait-choice">
-     <option value="">Sin foto</option><option value="girl">Ejemplo · Sofía</option>
-     <option value="dog">Ejemplo · Bruno</option><option value="local">Mi foto</option>
-   </select>
+   <label for="portrait-file">Foto de vista previa</label>
+   <button id="clear-portrait" type="button" ${localPortrait?'':'hidden'}>Quitar foto</button>
    <input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="Elegir una foto de tu dispositivo">
    <p class="fine">La imagen se usa en la vista previa. El 3MF incluye el marco y la tapa para colocar la foto física. El frente se imprime boca abajo.</p>
  </div>`;
 }
 
 function bindPhotoPreview(){
- const choice=$('#portrait-choice');
- choice.value=portraitChoice;
- choice.onchange=()=>{portraitChoice=choice.value;schedulePreview();};
+ const clear=$('#clear-portrait');
+ clear.onclick=()=>{
+  if(localPortrait)URL.revokeObjectURL(localPortrait);
+  localPortrait='';
+  $('#portrait-file').value='';
+  clear.hidden=true;
+  schedulePreview();
+ };
  $('#portrait-file').onchange=event=>{
   const file=event.target.files[0];if(!file)return;
   if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))return toast('Elige una foto JPEG, PNG, WebP o AVIF.');
   const url=URL.createObjectURL(file), probe=new Image();
   probe.onload=()=>{
    if(localPortrait)URL.revokeObjectURL(localPortrait);
-   localPortrait=url;portraitChoice='local';
-   if($('#portrait-choice'))$('#portrait-choice').value='local';
+   localPortrait=url;
+   const button=$('#clear-portrait');
+   if(button)button.hidden=false;
    schedulePreview();
   };
   probe.onerror=()=>{URL.revokeObjectURL(url);toast('No se pudo abrir esta foto.');};
@@ -153,13 +155,11 @@ function persistDraft(design=designFromForm()){
 function schedulePreview(){const design=designFromForm();persistDraft(design);if(!previewReady)return;if(mode!=='photo'&&!design.name){livePreview.schedule(null);$('#design-preview').innerHTML='<span>La vista previa aparecerá al escribir.</span>';if($('#design-dialog').open)populateExpandedPreview();return;}livePreview.schedule(design);}
 function showPhotoNamePreview(front){
  const [bedX,cy]=front.photoCenter, cx=-bedX, radius=35;
- const image=portraitChoice==='local' ? localPortrait : portraitChoice ? samplePortrait : '';
- const sample=image===samplePortrait;
- const imageX=cx-radius-(sample&&portraitChoice==='dog'?70:0);
+ const image=localPortrait;
  const picture=image?`<defs><clipPath id="portrait-window"><circle cx="${cx}" cy="${-cy}" r="${radius}"/></clipPath></defs>
-  <image href="${esc(image)}" x="${imageX}" y="${-cy-radius}" width="${sample?140:70}" height="70" preserveAspectRatio="xMidYMid slice" clip-path="url(#portrait-window)"/>`:'';
+  <image href="${esc(image)}" x="${cx-radius}" y="${-cy-radius}" width="70" height="70" preserveAspectRatio="xMidYMid slice" clip-path="url(#portrait-window)"/>`:'';
  return `<svg viewBox="${-front.width/2-6} ${-front.height/2-6} ${front.width+12} ${front.height+12}" role="img" aria-label="Vista previa de la esfera con foto y nombre">
-  <path transform="scale(1 -1)" d="${polygonPath(front.footprint.map(ring=>ring.map(([x,y])=>[-x,y])))}" fill="${image?'#efeadc':'#8a9e7c'}" stroke="${image?'#aaa38c':'none'}" stroke-width=".25" fill-rule="evenodd"/>${picture}
+  ${picture}<path transform="scale(1 -1)" d="${polygonPath(front.footprint.map(ring=>ring.map(([x,y])=>[-x,y])))}" fill="${image?'#efeadc':'#8a9e7c'}" stroke="${image?'#aaa38c':'none'}" stroke-width=".25" fill-rule="evenodd"/>
  </svg><span>${(front.width/10).toFixed(2)} × ${(front.height/10).toFixed(2)} cm · Frente + tapa</span>`;
 }
 

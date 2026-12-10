@@ -93,18 +93,24 @@ export function createGeometryEngine(M, assets, fontBuffer) {
       throw new Error('Ajusta el nombre dentro de los límites del marco.');
     }
     const letters=outline(design.name), original=letters.bounds();
-    const fit=Math.min(45/(original.max[0]-original.min[0]),14/(original.max[1]-original.min[1]))*amount;
+    const fit=Math.min(36/(original.max[0]-original.min[0]),9/(original.max[1]-original.min[1]))*amount;
     const scaled=own(letters.scale(fit)), bounds=scaled.bounds();
-    // At the highest setting, the letters remain below the rear photo recess.
-    const positioned=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-51+y-bounds.max[1]]));
+    const centered=own(scaled.translate([x-(bounds.max[0]+bounds.min[0])/2,-bounds.min[1]]));
+    // Lift wide or offset words along the bottom arc to keep every stroke
+    // inside the existing outer silhouette. The back stays clear for the photo.
+    let baseline=-45+y;
+    for(const ring of centered.toPolygons())for(const [px,py] of ring){
+      baseline=Math.max(baseline,-8.75-Math.sqrt(40**2-px**2)-py);
+    }
+    const positioned=own(centered.translate([0,baseline]));
     const shape=own(positioned.mirror([1,0]));
-    let underside=connectedShape(shape,.75);
-    const rim=own(front.slice(.65));
-    const lowerBand=own(own(M.CrossSection.square([54,28],true)).translate([0,-56]));
+    let joined=connectedShape(shape,.65);
+    const rim=own(front.slice(.55));
+    const lowerBand=own(own(M.CrossSection.square([76,31],true)).translate([0,-56]));
     const attachment=own(rim.intersect(lowerBand));
-    const {a,b}=nearest(underside,attachment);
-    underside=add(underside,capsule(a,b,1.1));
-    return solidUnion([extrude(shape,2.4),extrude(underside,.9)]);
+    const {a,b}=nearest(joined,attachment);
+    joined=add(joined,capsule(a,b,.95));
+    return extrude(own(joined.intersect(own(own(M.CrossSection.circle(41,256)).translate([0,-8.75])))),.8);
   }
 
   function generate(design){owned=[];try{
